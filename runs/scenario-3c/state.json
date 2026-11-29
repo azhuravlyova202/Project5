@@ -1,0 +1,24 @@
+{
+  "status": "new",
+  "attempts": 0,
+  "decision": null,
+  "selected_venue": null,
+  "skill_activated": false,
+  "bulletin": null,
+  "checkpoint": null,
+  "last_error": null,
+  "session_id": "run-76e0a9b1",
+  "history": [],
+  "token_usage": {
+    "requests": 2,
+    "input_tokens": 1409,
+    "output_tokens": 167,
+    "cost_usd": 0.004488,
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5"
+  },
+  "last_query": {
+    "question": "Какой текущий статус и слот у одной команды T-01?",
+    "answer": "Команда T-01 (RakhmetAI), трек ai-agents.\n\n- **Статус задачи переноса:** new (новая).\n- **Слот с ментором:** 10:00–10:30.\n- **Слот питча:** 15:00–15:15.\n\nНовое расписание ещё не назначено, поэтому показаны исходные слоты."
+  }
+}

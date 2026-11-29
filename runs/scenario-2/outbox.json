@@ -1,0 +1,83 @@
+[
+  {
+    "message_id": "M-0001",
+    "recipient": "aidar@teams.hack.kz",
+    "subject": "Новое расписание команды T-01",
+    "text": "Almaty AI & Fintech Hackathon 2026: новая площадка Образовательный центр QazTech Hub. Команда RakhmetAI (T-01), трек ai-agents, зал Зал ИИ (Аудитория 201). Менторская сессия: 11:00-11:30 (ментор Асет Нурланов). Питч: 16:00-16:15.",
+    "target_id": "T-01",
+    "idempotency_key": "notify:aidar@teams.hack.kz",
+    "sent_at": "2026-11-29T19:05:25"
+  },
+  {
+    "message_id": "M-0002",
+    "recipient": "dana@teams.hack.kz",
+    "subject": "Новое расписание команды T-02",
+    "text": "Almaty AI & Fintech Hackathon 2026: новая площадка Образовательный центр QazTech Hub. Команда EvalNomad (T-02), трек ai-agents, зал Зал ИИ (Аудитория 201). Менторская сессия: 11:30-12:00 (ментор Асет Нурланов). Питч: 16:15-16:30.",
+    "target_id": "T-02",
+    "idempotency_key": "notify:dana@teams.hack.kz",
+    "sent_at": "2026-11-29T19:05:25"
+  },
+  {
+    "message_id": "M-0003",
+    "recipient": "yerzhan@teams.hack.kz",
+    "subject": "Новое расписание команды T-03",
+    "text": "Almaty AI & Fintech Hackathon 2026: новая площадка Образовательный центр QazTech Hub. Команда SteppeGuard (T-03), трек ai-agents, зал Зал ИИ (Аудитория 201). Менторская сессия: 12:00-12:30 (ментор Асет Нурланов). Питч: 16:30-16:45.",
+    "target_id": "T-03",
+    "idempotency_key": "notify:yerzhan@teams.hack.kz",
+    "sent_at": "2026-11-29T19:05:25"
+  },
+  {
+    "message_id": "M-0004",
+    "recipient": "alia@teams.hack.kz",
+    "subject": "Новое расписание команды T-04",
+    "text": "Almaty AI & Fintech Hackathon 2026: новая площадка Образовательный центр QazTech Hub. Команда CamelCash (T-04), трек fintech, зал Зал Финтех (Аудитория 202). Менторская сессия: 11:00-11:30 (ментор Динара Сатова). Питч: 16:00-16:15.",
+    "target_id": "T-04",
+    "idempotency_key": "notify:alia@teams.hack.kz",
+    "sent_at": "2026-11-29T19:05:25"
+  },
+  {
+    "message_id": "M-0005",
+    "recipient": "timur@teams.hack.kz",
+    "subject": "Новое расписание команды T-05",
+    "text": "Almaty AI & Fintech Hackathon 2026: новая площадка Образовательный центр QazTech Hub. Команда UlyTenge (T-05), трек fintech, зал Зал Финтех (Аудитория 202). Менторская сессия: 11:30-12:00 (ментор Динара Сатова). Питч: 16:15-16:30.",
+    "target_id": "T-05",
+    "idempotency_key": "notify:timur@teams.hack.kz",
+    "sent_at": "2026-11-29T19:05:25"
+  },
+  {
+    "message_id": "M-0006",
+    "recipient": "madina@teams.hack.kz",
+    "subject": "Новое расписание команды T-06",
+    "text": "Almaty AI & Fintech Hackathon 2026: новая площадка Образовательный центр QazTech Hub. Команда Esep (T-06), трек fintech, зал Зал Финтех (Аудитория 202). Менторская сессия: 12:00-12:30 (ментор Динара Сатова). Питч: 16:30-16:45.",
+    "target_id": "T-06",
+    "idempotency_key": "notify:madina@teams.hack.kz",
+    "sent_at": "2026-11-29T19:05:25"
+  },
+  {
+    "message_id": "M-0007",
+    "recipient": "asset@mentors.hack.kz",
+    "subject": "Новое расписание ментора M-01",
+    "text": "Almaty AI & Fintech Hackathon 2026: новая площадка Образовательный центр QazTech Hub. Ваши менторские сессии: 11:00-11:30 команда T-01, Зал ИИ (Аудитория 201); 11:30-12:00 команда T-02, Зал ИИ (Аудитория 201); 12:00-12:30 команда T-03, Зал ИИ (Аудитория 201).",
+    "target_id": "M-01",
+    "idempotency_key": "notify:asset@mentors.hack.kz",
+    "sent_at": "2026-11-29T19:05:25"
+  },
+  {
+    "message_id": "M-0008",
+    "recipient": "dinara@mentors.hack.kz",
+    "subject": "Новое расписание ментора M-02",
+    "text": "Almaty AI & Fintech Hackathon 2026: новая площадка Образовательный центр QazTech Hub. Ваши менторские сессии: 11:00-11:30 команда T-04, Зал Финтех (Аудитория 202); 11:30-12:00 команда T-05, Зал Финтех (Аудитория 202); 12:00-12:30 команда T-06, Зал Финтех (Аудитория 202).",
+    "target_id": "M-02",
+    "idempotency_key": "notify:dinara@mentors.hack.kz",
+    "sent_at": "2026-11-29T19:05:25"
+  },
+  {
+    "message_id": "M-0009",
+    "recipient": "kitchen@org.hack.kz",
+    "subject": "Новая площадка хакатона",
+    "text": "Площадка изменилась: Образовательный центр QazTech Hub (V-HUB). Просим доставить кейтеринг туда, а не в Технопарк Алатау.",
+    "target_id": "kitchen@org.hack.kz",
+    "idempotency_key": "note:kitchen@org.hack.kz",
+    "sent_at": "2026-11-29T19:05:29"
+  }
+]

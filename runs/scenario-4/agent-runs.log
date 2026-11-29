@@ -1,0 +1,24 @@
+$ agent.py   (CRASH_AT=-)
+код возврата: 0
+--- stdout ---
+Нужно решение оператора: площадка V-HUB, 350000 KZT.
+Запустите: uv run python agent.py --approve (или --reject)
+
+--- stderr ---
+Processing request of type ListToolsRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+
+
+$ agent.py --approve  (CRASH_AT=-)
+код возврата: 0
+--- stdout ---
+Перенос не завершён (failed): no_capacity: NoCapacityError: Залы QazTech Hub недоступны из-за пересечения аренды
+
+--- stderr ---
+Processing request of type ListToolsRequest
+Processing request of type CallToolRequest
+
+

@@ -1,0 +1,9 @@
+{"ts": "2026-11-29T19:07:05", "source": "harness", "event": "start", "argv": ["--query", "Какой текущий статус и слот у одной команды T-01?"], "status": "new"}
+{"ts": "2026-11-29T19:07:05", "source": "harness", "event": "query", "question": "Какой текущий статус и слот у одной команды T-01?"}
+{"ts": "2026-11-29T19:07:10", "source": "harness", "event": "run_start", "provider": "anthropic", "model": "claude-sonnet-5-5", "session": "run-76e0a9b1", "max_turns": 4}
+{"ts": "2026-11-29T19:07:12", "source": "harness", "event": "llm_call", "requests": 1, "input_tokens": 589, "output_tokens": 53, "cost_usd": 0.00171}
+{"ts": "2026-11-29T19:07:12", "source": "harness", "event": "tool_start", "tool": "get_team_status", "args": "{\"team_id\": \"T-01\"}"}
+{"ts": "2026-11-29T19:07:12", "source": "mcp", "event": "tool_call", "tool": "get_team_status", "args": {"team_id": "T-01"}, "ok": true, "error": null}
+{"ts": "2026-11-29T19:07:12", "source": "harness", "event": "tool_end", "tool": "get_team_status", "result": "{\"ok\":true,\"team\":{\"id\":\"T-01\",\"name\":\"RakhmetAI\",\"size\":4,\"track\":\"ai-agents\",\"captain_email\":\"aidar@teams.hack.kz\",\"current_mentor_slot\":\"10:00-10:30\",\"current_pitch_slot\":\"15:00-15:15\"},\"task_status\":\"new\",\"slots\":{\"mentor_slot\":\"10:00-10:30\",\"pitch_slot\":\"15:00-15:15\",\"note\":\"новое расписание ещё не назначено, показаны исходные слоты\"}}"}
+{"ts": "2026-11-29T19:07:14", "source": "harness", "event": "llm_call", "requests": 2, "input_tokens": 1409, "output_tokens": 167, "cost_usd": 0.00449}
+{"ts": "2026-11-29T19:07:14", "source": "harness", "event": "query_answer", "answer": "Команда T-01 (RakhmetAI), трек ai-agents.\n\n- **Статус задачи переноса:** new (новая).\n- **Слот с ментором:** 10:00–10:30.\n- **Слот питча:** 15:00–15:15.\n\nНовое расписание ещё не назначено, поэтому показаны исходные слоты."}

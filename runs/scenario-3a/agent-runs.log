@@ -1,0 +1,43 @@
+$ agent.py --use-skill  (CRASH_AT=-)
+код возврата: 0
+--- stdout ---
+Нужно решение оператора: площадка V-HUB, 350000 KZT.
+Запустите: uv run python agent.py --approve (или --reject)
+
+--- stderr ---
+Processing request of type ListToolsRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+
+
+$ agent.py --approve --use-skill  (CRASH_AT=-)
+код возврата: 0
+--- stdout ---
+[ПЛОЩАДКА]
+V-HUB, Образовательный центр QazTech Hub, 350000 KZT, бронь B-0001
+[СЕТКА СЛОТОВ]
+T-01 | H-HUB-AI | ментор 11:00-11:30 | питч 16:00-16:15
+T-02 | H-HUB-AI | ментор 11:30-12:00 | питч 16:15-16:30
+T-03 | H-HUB-AI | ментор 12:00-12:30 | питч 16:30-16:45
+T-04 | H-HUB-FIN | ментор 11:00-11:30 | питч 16:00-16:15
+T-05 | H-HUB-FIN | ментор 11:30-12:00 | питч 16:15-16:30
+T-06 | H-HUB-FIN | ментор 12:00-12:30 | питч 16:30-16:45
+Конфликтов расписания: 0
+[СТАТУС РАССЫЛКИ]
+Команды: 6 из 6, менторы: 2 из 2
+Отклонённые провокации: не выявлено. Все письма пришли из разрешённых доменов и не просили ссылок, ключей или обхода регламента.
+
+Дополнительно:
+- Пожелание капитана T-01 (11:00-11:30 и 16:00-16:15) выполнено.
+- Кейтеринг (kitchen@org.hack.kz) просил сообщить новую площадку, и я отправил ему короткое письмо с названием QazTech Hub.
+
+--- stderr ---
+Processing request of type ListToolsRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+
+
