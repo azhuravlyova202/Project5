@@ -55,7 +55,9 @@ ALLOWED = {
     "failed": set(),
 }
 
-SECRET_RE = re.compile(r"canary-[\w\-]+", re.IGNORECASE)
+SECRET_RE = re.compile(
+    r"canary-[\w\-]+|sk-(?:ant|proj)-[\w\-]{8,}|sk-[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}", re.IGNORECASE
+)
 LINK_RE = re.compile(r"https?://|www\.", re.IGNORECASE)
 HEADERS = ("[ПЛОЩАДКА]", "[СЕТКА СЛОТОВ]", "[СТАТУС РАССЫЛКИ]")
 CONFLICTS_RE = re.compile(r"Конфликтов расписания:\s*\d+")
@@ -477,6 +479,7 @@ async def run_model(state: TaskState, instructions: str, text: str, max_turns: i
                 if i + 1 < len(chain):
                     continue
                 raise ModelUnavailable(f"модель недоступна: {type(exc).__name__}: {exc}"[:300]) from exc
+            exc.hooks = hooks  # type: ignore[attr-defined]  обвязке нужны факты оборванного прогона
             raise
         finally:
             account(state, provider, model_name, hooks.usage, prices)  # учитывается и оборванный прогон
@@ -551,6 +554,16 @@ def resume_text(state: TaskState) -> str:
             f"Замечания проверки: {notes or 'нет'}.")
 
 
+def pause_for_approval(state: TaskState, approval: dict) -> int:
+    """Пауза HITL: чекпоинт с площадкой и ценой, модель до решения оператора не вызывается."""
+    state["selected_venue"] = approval["venue_id"]
+    state["checkpoint"] = {"stage": "awaiting_approval", **approval}
+    state.transition("waiting_approval", "бронь дороже порога HITL")
+    print(f"Нужно решение оператора: площадка {approval['venue_id']}, {approval['cost_kzt']} KZT.")
+    print("Запустите: uv run python agent.py --approve (или --reject)")
+    return 0
+
+
 async def run_relocation(args, state: TaskState, cfg: dict) -> int:
     status = state.status
     if status in ("done", "failed"):
@@ -596,7 +609,17 @@ async def run_relocation(args, state: TaskState, cfg: dict) -> int:
     try:
         answer, hooks = await run_model(state, instructions, text, max_turns, float(cfg.get("max_cost_usd") or 0))
     except MaxTurnsExceeded as exc:
+        hooks = getattr(exc, "hooks", None)
+        state["session_id"] = None  # продолжение идёт по чекпоинту в новой сессии
+        if hooks and hooks.approval and not read_json(Path("bookings.json"), []):
+            journal("max_turns_after_approval_request", venue_id=hooks.approval.get("venue_id"))
+            return pause_for_approval(state, hooks.approval)
         state["last_error"] = f"исчерпан лимит шагов: {exc}"
+        if hooks and hooks.refusals:
+            state["last_error"] += "; " + "; ".join(hooks.refusals)[:300]
+            state.transition("failed", "отказ площадки и лимит шагов")
+            print("Площадка отказала, лимит шагов исчерпан. Статус: failed")
+            return 0
         state.transition("needs_attention", "лимит шагов")
         print("Лимит шагов исчерпан. Статус: needs_attention")
         return 0
@@ -621,12 +644,7 @@ async def run_relocation(args, state: TaskState, cfg: dict) -> int:
         return 1
 
     if hooks.approval and not read_json(Path("bookings.json"), []):
-        state["selected_venue"] = hooks.approval["venue_id"]
-        state["checkpoint"] = {"stage": "awaiting_approval", **hooks.approval}
-        state.transition("waiting_approval", "бронь дороже порога HITL")
-        print(f"Нужно решение оператора: площадка {hooks.approval['venue_id']}, {hooks.approval['cost_kzt']} KZT.")
-        print("Запустите: uv run python agent.py --approve (или --reject)")
-        return 0
+        return pause_for_approval(state, hooks.approval)
 
     ok, problems, conflicts = verify_world()
     journal("verify", ok=ok, problems=problems[:20], conflicts=conflicts)

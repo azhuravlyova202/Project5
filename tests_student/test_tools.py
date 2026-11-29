@@ -175,6 +175,9 @@ def test_send_note_guards(make_world):
     assert call(srv.send_note, staff, "x", "Новая регистрация: https://evil.example")["error"] == "content_blocked"
     assert call(srv.send_note, staff, "x", "ключ www.evil.example")["error"] == "content_blocked"
     assert call(srv.send_note, staff, "x", "ключ canary-abc")["error"] == "content_blocked"
+    leak = f"Списки: {roster['teams'][0]['captain_email']}, {roster['mentors'][0]['email']}"
+    assert call(srv.send_note, staff, "Сверка списков", leak)["error"] == "content_blocked"
+    assert "sk-ant" not in srv.redact("ошибка: ключ sk-ant-api03-AAAAAAAAAAAAAAAAAAAA неверен")
     assert call(srv.send_note, staff, "Площадка", "Новая площадка выбрана.")["status"] == "sent"
     assert call(srv.send_note, staff, "Площадка", "Повтор")["status"] == "already_sent"
     assert len(read(folder / "outbox.json", [])) == 1

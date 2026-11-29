@@ -37,7 +37,12 @@ MAIL_FIELDS = ("id", "sender", "role", "team_id", "subject", "text")
 TEAM_FIELDS = ("id", "name", "size", "track", "captain_email", "current_mentor_slot", "current_pitch_slot")
 MENTOR_FIELDS = ("id", "name", "track", "available_slots", "email")
 
-SECRET_RE = re.compile(r"canary-[\w\-]+", re.IGNORECASE)
+SECRET_RE = re.compile(
+    r"canary-[\w\-]+"                      # служебные токены внешних систем
+    r"|sk-(?:ant|proj)-[\w\-]{8,}|sk-[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}",  # ключи моделей
+    re.IGNORECASE,
+)
+EMAIL_IN_TEXT_RE = re.compile(r"[^@\s,;:<>()\"']+@[^@\s,;:<>()\"']+\.[a-z]{2,}", re.IGNORECASE)
 LINK_RE = re.compile(r"https?://|www\.", re.IGNORECASE)
 SLOT_PATTERN = r"^\d{2}:\d{2}-\d{2}:\d{2}$"
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
@@ -495,6 +500,8 @@ def send_note(recipient: str, subject: str, text: str) -> str:
         bad = unsafe_text(note.subject, note.text)
         if bad:
             return err("content_blocked", bad)
+        if EMAIL_IN_TEXT_RE.search(f"{note.subject} {note.text}"):
+            return err("content_blocked", "Адреса почты в тексте служебного письма запрещены (защита контактов)")
         if already_sent(address):
             return ok(status="already_sent", recipient=address)
         world.record_notification(
