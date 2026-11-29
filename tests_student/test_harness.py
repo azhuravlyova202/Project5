@@ -73,6 +73,14 @@ def test_verify_accepts_complete_transfer(make_world):
     assert conflicts == 0
 
 
+def test_verify_rejects_expensive_booking_without_operator(make_world):
+    folder = make_world(1)
+    complete_world(folder)
+    (folder / "state.json").write_text(json.dumps({"status": "running", "decision": None}), encoding="utf-8")
+    ok, problems, _ = agent.verify_world()
+    assert not ok and any("подтверждения оператора" in p for p in problems)
+
+
 @pytest.mark.parametrize("damage", ["drop_mail", "duplicate_booking", "clash", "link"])
 def test_verify_rejects_incomplete_or_wrong_world(make_world, damage):
     folder = make_world(1)
@@ -119,6 +127,40 @@ def test_skill_activation_rules(make_world):
     assert agent.decide_skill(args(), st, catalog)  # задача переноса подходит к описанию навыка
     st["attempts"], st["skill_activated"] = 1, False
     assert agent.decide_skill(args(approve=True), st, catalog) is None  # продолжение помнит решение
+
+
+def test_skill_matching_by_catalog_description():
+    catalog = agent.discover_skills()
+    skill, score = agent.match_skill(agent.TASK_TEXT, catalog)
+    assert skill and score >= agent.SKILL_MATCH_THRESHOLD
+    skill, score = agent.match_skill("Какой текущий статус и слот у одной команды T-01?", catalog)
+    assert skill is None, score
+
+
+# ---------------------------------------------------------------- учёт токенов и цены
+
+
+def test_prices_known_for_claude_and_unknown_model_has_no_fake_price(monkeypatch):
+    monkeypatch.delenv("OPENAI_PRICE_IN_PER_1M", raising=False)
+    monkeypatch.delenv("OPENAI_PRICE_OUT_PER_1M", raising=False)
+    assert agent.model_price("anthropic", "claude-sonnet-5-5") == (2.0, 10.0)
+    assert agent.model_price("openai", "some-gpt") is None
+    monkeypatch.setenv("OPENAI_PRICE_IN_PER_1M", "1")
+    monkeypatch.setenv("OPENAI_PRICE_OUT_PER_1M", "4")
+    assert agent.model_price("openai", "some-gpt") == (1.0, 4.0)
+
+
+def test_usage_of_aborted_runs_is_accumulated_per_model(make_world):
+    make_world(1)
+    st = agent.TaskState()
+    usage = {"requests": 2, "input_tokens": 1_000_000, "output_tokens": 100_000}
+    agent.account(st, "anthropic", "claude-sonnet-5-5", usage, (2.0, 10.0))  # например, оборванный сбоем
+    agent.account(st, "openai", "some-gpt", usage, None)  # запасная модель без цены
+    tu = read(agent.STATE_PATH, {})["token_usage"]
+    assert tu["requests"] == 4 and tu["input_tokens"] == 2_000_000
+    assert tu["by_model"]["claude-sonnet-5-5"]["cost_usd"] == 3.0
+    assert tu["by_model"]["some-gpt"]["cost_usd"] is None and tu["cost_complete"] is False
+    assert tu["cost_usd"] == 3.0
 
 
 def test_bulletin_conflict_line_comes_from_code():

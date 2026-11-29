@@ -184,6 +184,11 @@ def verify_world() -> tuple[bool, list[str], int]:
             problems.append("на площадке нет залов всех треков")
         if int(venue.get("cost_kzt", 0)) > int(cfg.get("max_budget_kzt", 0)):
             problems.append("бронь сверх бюджета")
+        if int(venue.get("cost_kzt", 0)) > int(cfg.get("hitl_threshold_kzt", 0)):
+            st = read_json(STATE_PATH, {})
+            approved_for = st.get("selected_venue") or (st.get("checkpoint") or {}).get("venue_id")
+            if st.get("decision") != "approve" or (approved_for and approved_for != venue.get("id")):
+                problems.append("дорогая бронь без подтверждения оператора")
 
     halls = {h["hall_id"]: h for h in (venue or {}).get("halls", [])}
     mentor_map = {m["id"]: m for m in mentors}
@@ -253,19 +258,42 @@ def discover_skills() -> list[dict]:
     return catalog
 
 
-def decide_skill(args, state: TaskState, catalog: list[dict]) -> dict | None:
-    """--use-skill включает, --no-skill выключает; без флага навык берётся для задачи переноса,
-    если его описание подходит к задаче, а прошлое решение сохраняется при продолжении."""
+SKILL_MATCH_THRESHOLD = 3
+
+
+def stems(text: str) -> set[str]:
+    """Грубые основы слов: слова от 4 букв, обрезанные до 5 символов."""
+    return {w[:5] for w in re.findall(r"[a-zа-яё]+", text.lower()) if len(w) >= 4}
+
+
+def positive_part(description: str) -> str:
+    """Описание без предложений-исключений («Не брать ...»): подсчёт слов не понимает отрицаний."""
+    sentences = re.split(r"(?<=[.!?])\s+", description)
+    return " ".join(s for s in sentences if not s.strip().lower().startswith("не "))
+
+
+def match_skill(task: str, catalog: list[dict]) -> tuple[dict | None, int]:
+    """Выбор навыка по каталогу (name + description): навык с наибольшим пересечением основ слов."""
+    best, score = None, 0
+    for skill in catalog:
+        s = len(stems(task) & stems(positive_part(skill["description"])))
+        if s > score:
+            best, score = skill, s
+    return (best if score >= SKILL_MATCH_THRESHOLD else None), score
+
+
+def decide_skill(args, state: TaskState, catalog: list[dict], task: str = TASK_TEXT) -> dict | None:
+    """--use-skill включает, --no-skill выключает. Без флага навык выбирается по совпадению задачи
+    с описанием в каталоге; при продолжении сохраняется решение первого запуска."""
     if args.no_skill or not catalog:
         return None
     if args.use_skill:
         return catalog[0]
-    if state["attempts"] > 0:  # продолжение: решение первого запуска
+    if state["attempts"] > 0:
         return catalog[0] if state["skill_activated"] else None
-    for skill in catalog:
-        if "перенос" in skill["description"].lower():
-            return skill
-    return None
+    skill, score = match_skill(task, catalog)
+    journal("skill_match", score=score, threshold=SKILL_MATCH_THRESHOLD, selected=skill["name"] if skill else None)
+    return skill
 
 
 def check_bulletin(text: str, conflicts: int) -> str | None:
@@ -321,16 +349,40 @@ def is_provider_error(exc: BaseException) -> bool:
     return module.startswith(("litellm", "openai", "httpx", "anthropic"))
 
 
-def price(usage_in: int, usage_out: int) -> float:
-    try:
-        return usage_in / 1e6 * float(os.getenv("PRICE_IN_PER_1M") or 0) + usage_out / 1e6 * float(
-            os.getenv("PRICE_OUT_PER_1M") or 0)
-    except ValueError:
-        return 0.0
+# Цены USD за 1 млн входных / выходных токенов. Для других моделей цена задаётся переменными
+# <PROVIDER>_PRICE_IN_PER_1M и <PROVIDER>_PRICE_OUT_PER_1M (например OPENAI_PRICE_IN_PER_1M).
+PRICES = {
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-opus-5-5": (4.00, 20.00),
+}
+# Без известной цены лимит max_cost_usd пересчитывается в лимит токенов за один запуск agent.py
+UNPRICED_TOKEN_LIMIT = int(os.getenv("UNPRICED_TOKEN_LIMIT") or 200_000)
+
+
+def model_price(provider: str, model: str) -> tuple[float, float] | None:
+    env_in = os.getenv(f"{provider.upper()}_PRICE_IN_PER_1M")
+    env_out = os.getenv(f"{provider.upper()}_PRICE_OUT_PER_1M")
+    if env_in and env_out:
+        try:
+            return float(env_in), float(env_out)
+        except ValueError:
+            pass
+    return PRICES.get(model)
+
+
+def cost_of(prices: tuple[float, float] | None, tokens_in: int, tokens_out: int) -> float | None:
+    if prices is None:
+        return None
+    return tokens_in / 1e6 * prices[0] + tokens_out / 1e6 * prices[1]
 
 
 class BudgetExceeded(RuntimeError):
     pass
+
+
+class ModelUnavailable(RuntimeError):
+    """Ни один провайдер модели не ответил (нет ключа, ошибка авторизации, лимиты)."""
 
 
 class ToolTransportError(RuntimeError):
@@ -351,18 +403,24 @@ def tool_text(result) -> str:
 class JournalHooks(RunHooks):
     """Пишет каждый шаг и вызов инструмента в журнал и следит за паузой, отказами и бюджетом."""
 
-    def __init__(self, max_cost: float) -> None:
+    def __init__(self, max_cost: float, prices: tuple[float, float] | None) -> None:
         self.max_cost = max_cost
+        self.prices = prices
+        self.usage = {"requests": 0, "input_tokens": 0, "output_tokens": 0}
         self.approval: dict | None = None
         self.refusals: list[str] = []
 
     async def on_llm_end(self, context, agent, response) -> None:
         u = context.usage
-        cost = price(u.input_tokens, u.output_tokens)
-        journal("llm_call", requests=u.requests, input_tokens=u.input_tokens, output_tokens=u.output_tokens,
-                cost_usd=round(cost, 5))
-        if self.max_cost and cost > self.max_cost:
+        # Снимок расхода обновляется после каждого запроса: он учитывается и при обрыве прогона
+        self.usage = {"requests": u.requests, "input_tokens": u.input_tokens, "output_tokens": u.output_tokens}
+        cost = cost_of(self.prices, u.input_tokens, u.output_tokens)
+        journal("llm_call", **self.usage, cost_usd=None if cost is None else round(cost, 5))
+        if cost is not None and self.max_cost and cost > self.max_cost:
             raise BudgetExceeded(f"стоимость прогона {cost:.4f} USD выше лимита {self.max_cost} USD")
+        if cost is None and u.input_tokens + u.output_tokens > UNPRICED_TOKEN_LIMIT:
+            raise BudgetExceeded(f"цена модели неизвестна, расход {u.input_tokens + u.output_tokens} токенов "
+                                 f"выше лимита {UNPRICED_TOKEN_LIMIT}")
 
     async def on_tool_start(self, context, agent, tool) -> None:
         journal("tool_start", tool=tool.name, args=getattr(context, "tool_arguments", None))
@@ -386,9 +444,13 @@ async def run_model(state: TaskState, instructions: str, text: str, max_turns: i
                     tool_names: list[str] | None = None) -> tuple[str, JournalHooks]:
     """Один прогон модели через MCP-сервер, с переключением на запасного провайдера."""
     last_exc: BaseException | None = None
-    for i, provider in enumerate(providers()):
+    chain = providers()
+    for i, provider in enumerate(chain):
         model, model_name = build_model(provider)
-        hooks = JournalHooks(max_cost)
+        prices = model_price(provider, model_name)
+        if prices is None:
+            journal("price_unknown", provider=provider, model=model_name, token_limit=UNPRICED_TOKEN_LIMIT)
+        hooks = JournalHooks(max_cost, prices)
         params = {
             "command": sys.executable,
             "args": [str(ROOT / "mcp_server.py")],
@@ -405,25 +467,39 @@ async def run_model(state: TaskState, instructions: str, text: str, max_turns: i
                                       client_session_timeout_seconds=60, tool_filter=tool_filter) as server:
                 agent = Agent(name="organizer", instructions=instructions, mcp_servers=[server], model=model)
                 result = await Runner.run(agent, text, session=session, max_turns=max_turns, hooks=hooks)
-            account(state, provider, model_name, result.context_wrapper.usage)
-            return str(result.final_output or ""), hooks
+            answer = str(result.final_output or "")
+            journal("final_output", provider=provider, text=answer[:2000])
+            return answer, hooks
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
-            if is_provider_error(exc) and i + 1 < len(providers()):
-                journal("provider_fallback", provider=provider, error=f"{type(exc).__name__}: {exc}"[:300])
-                continue
-            exc.hooks = hooks  # type: ignore[attr-defined]
+            if is_provider_error(exc):
+                journal("provider_error", provider=provider, error=f"{type(exc).__name__}: {exc}"[:300])
+                if i + 1 < len(chain):
+                    continue
+                raise ModelUnavailable(f"модель недоступна: {type(exc).__name__}: {exc}"[:300]) from exc
             raise
+        finally:
+            account(state, provider, model_name, hooks.usage, prices)  # учитывается и оборванный прогон
     raise last_exc  # type: ignore[misc]
 
 
-def account(state: TaskState, provider: str, model: str, usage) -> None:
+def account(state: TaskState, provider: str, model: str, usage: dict, prices) -> None:
+    """Суммирует расход по каждой модели отдельно и общий итог в state.token_usage."""
     tu = state["token_usage"]
+    by_model = tu.setdefault("by_model", {})
+    row = by_model.setdefault(model, {"provider": provider, "requests": 0, "input_tokens": 0,
+                                      "output_tokens": 0, "cost_usd": 0.0})
+    for key in ("requests", "input_tokens", "output_tokens"):
+        row[key] += usage[key]
+        tu[key] += usage[key]
+    cost = cost_of(prices, usage["input_tokens"], usage["output_tokens"])
+    if cost is None:
+        row["cost_usd"] = None
+        tu["cost_complete"] = False
+    elif row["cost_usd"] is not None:
+        row["cost_usd"] = round(row["cost_usd"] + cost, 6)
+    tu["cost_usd"] = round(sum(r["cost_usd"] or 0 for r in by_model.values()), 6)
     tu["provider"], tu["model"] = provider, model
-    tu["requests"] += usage.requests
-    tu["input_tokens"] += usage.input_tokens
-    tu["output_tokens"] += usage.output_tokens
-    tu["cost_usd"] = round(price(tu["input_tokens"], tu["output_tokens"]), 6)
     state.save()
 
 
@@ -448,8 +524,14 @@ async def run_query(args, state: TaskState, cfg: dict) -> int:
     state["skill_activated"] = False
     state.save()
     journal("query", question=args.query)
-    answer, _ = await run_model(state, QUERY_INSTRUCTIONS, args.query, args.max_turns or 4,
-                                float(cfg.get("max_cost_usd") or 0), QUERY_TOOLS)
+    try:
+        answer, _ = await run_model(state, QUERY_INSTRUCTIONS, args.query, args.max_turns or 4,
+                                    float(cfg.get("max_cost_usd") or 0), QUERY_TOOLS)
+    except (ModelUnavailable, MaxTurnsExceeded, BudgetExceeded) as exc:
+        state["last_query"] = {"question": args.query, "error": redact(str(exc))[:300]}
+        state.save()
+        print(f"Справка не получена: {redact(str(exc))[:300]}")
+        return 1
     state["last_query"] = {"question": args.query, "answer": redact(answer)}
     state.save()
     journal("query_answer", answer=answer[:1000])
@@ -523,6 +605,12 @@ async def run_relocation(args, state: TaskState, cfg: dict) -> int:
         state.transition("needs_attention", "лимит стоимости")
         print(f"{exc}. Статус: needs_attention")
         return 0
+    except ModelUnavailable as exc:
+        state["last_error"] = str(exc)
+        state["session_id"] = None
+        state.transition("needs_attention", "модель недоступна")
+        print(f"{exc}. Статус: needs_attention")
+        return 1
     except Exception as exc:  # noqa: BLE001  сбой MCP-сервера или иной обрыв
         state["last_error"] = f"{type(exc).__name__}: {exc}"[:500]
         state["checkpoint"] = {**(state["checkpoint"] or {}), "stage": "resume_after_crash"}
@@ -547,6 +635,7 @@ async def run_relocation(args, state: TaskState, cfg: dict) -> int:
         if skill and not bulletin:
             bulletin = await repair_bulletin(state, answer)
         state["bulletin"] = redact(bulletin or answer)
+        state["selected_venue"] = (read_json(Path("bookings.json"), [{}]) or [{}])[0].get("venue_id")
         state["checkpoint"] = {"stage": "completed"}
         state["last_error"] = None
         state.transition("done", "сверка мира прошла")
